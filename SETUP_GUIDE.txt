@@ -1,135 +1,306 @@
-================================================================================
-   ESP32-CAM CLOUD AI FACE RECOGNITION SYSTEM — COMPLETE SETUP GUIDE
-   دليل التشغيل الكامل لمشروع التعرف على الوجوه السحابي (ESP32-CAM + Hugging Face)
-================================================================================
++==============================================================================+
+|           ESP32-CAM CLOUD AI FACE RECOGNITION & SMART DOOR LOCK              |
+|        Complete Setup & User Guide (English & Arabic / إنجليزي وعربي)        |
++==============================================================================+
 
-نظرة عامة على المشروع (Project Overview)
+  [ TABLE OF CONTENTS / فهرس المحتويات ]
+  ----------------------------------------------------------------------------
+  PART 1 : ENGLISH GUIDE
+    1. Project Overview & Architecture
+    2. Folder Structure
+    3. Step 1 — Firebase Firestore Setup
+    4. Step 2 — Deploy AI Server on Hugging Face Spaces
+    5. Step 3 — Upload Firmware to ESP32-CAM
+    6. Step 4 — (Optional) Test with Laptop Webcam
+    7. Step 5 — Web Dashboard (2 Options: Vercel or Self-Host)
+    8. Step 6 — How to Use the System
+    9. Troubleshooting & Security Notes
+
+  PART 2 : الدليل الكامل باللغة العربية (ARABIC GUIDE)
+    1. نظرة عامة على المشروع وآلية العمل
+    2. هيكل ملفات المشروع
+    3. الخطوة الأولى — إعداد قاعدة البيانات (Firebase Firestore)
+    4. الخطوة الثانية — رفع السيرفر السحابي على Hugging Face Spaces
+    5. الخطوة الثالثة — رفع الكود على ESP32-CAM
+    6. الخطوة الرابعة — (اختياري) تجربة النظام بكاميرا اللاب توب
+    7. الخطوة الخامسة — تشغيل لوحة التحكم (خياران: رابط Vercel أو استضافة ذاتية)
+    8. الخطوة السادسة — طريقة الاستخدام اليومية
+    9. حل المشاكل الشائعة وملاحظات الأمان
+
+
+################################################################################
+#                            PART 1 : ENGLISH GUIDE                            #
+################################################################################
+
+1. PROJECT OVERVIEW & ARCHITECTURE
+--------------------------------------------------------------------------------
+This project is a 100% cloud-powered Smart Door Lock & Face Recognition system.
+No local PC is required for AI processing.
+
+  [ESP32-CAM / Laptop] ──(HTTPS JPEG Frame)──> [Hugging Face Space (FastAPI)]
+                                                        │
+                                            (Face Encodings & Modes)
+                                                        ▼
+  [Web Dashboard] <──────(REST API)──────────> [Firebase Firestore]
+
+  - When a known face is detected, the server responds with "open_door",
+    and the ESP32-CAM triggers the Servo motor to unlock the door.
+  - Multiple cameras are supported with isolated face databases per Camera ID.
+
+
+2. FOLDER STRUCTURE
+--------------------------------------------------------------------------------
+  esp32cam-cloud-ai-face/
+    ├── server/                   -> Cloud AI backend (for Hugging Face Spaces)
+    │     ├── app.py
+    │     ├── Dockerfile
+    │     ├── requirements.txt
+    │     └── firebase-adminsdk.example.json
+    │
+    ├── esp32cam/                 -> Arduino IDE code for ESP32-CAM
+    │     └── esp32cam_connect_to_ai_server/
+    │           └── esp32cam_connect_to_ai_server.ino
+    │
+    ├── laptop-client/            -> Optional Python script to test via webcam
+    │     └── laptop_code.py
+    │
+    ├── dashboard/                -> Bilingual (EN/AR) Web Control Dashboard
+    │     ├── index.html
+    │     ├── style.css
+    │     └── vercel.json
+    │
+    ├── README.md                 -> GitHub documentation
+    └── SETUP_GUIDE.txt           -> This setup guide
+
+
+3. STEP 1 — FIREBASE FIRESTORE SETUP
+--------------------------------------------------------------------------------
+  3.1. Go to https://console.firebase.google.com/ and create a new project.
+  3.2. In the left menu, go to: Build -> Firestore Database -> Create Database.
+  3.3. Open Project Settings (gear icon) -> Service Accounts tab.
+  3.4. Click "Generate new private key" to download your credentials JSON file.
+  3.5. Rename the downloaded file to exactly:
+         firebase-adminsdk.json
+       (IMPORTANT: Never upload this file to a public GitHub repository!)
+
+
+4. STEP 2 — DEPLOY AI SERVER ON HUGGING FACE SPACES
+--------------------------------------------------------------------------------
+  4.1. Go to https://huggingface.co/spaces and click "Create new Space".
+  4.2. Configure the Space as follows:
+         - Space SDK  : Docker
+         - Template   : Blank
+         - Visibility : Public (required so ESP32 & Dashboard can connect)
+  4.3. Upload the following files from the (server/) folder to your Space:
+         - app.py
+         - Dockerfile
+         - requirements.txt
+         - Your own firebase-adminsdk.json
+  4.4. Wait 3 to 5 minutes for the Docker container to build.
+  4.5. Once the status turns "Running", note your Space URL:
+         https://YOUR-USERNAME-YOUR-SPACE.hf.space
+
+
+5. STEP 3 — UPLOAD FIRMWARE TO ESP32-CAM
+--------------------------------------------------------------------------------
+  5.1. Open Arduino IDE and load:
+         esp32cam/esp32cam_connect_to_ai_server/esp32cam_connect_to_ai_server.ino
+  5.2. Make sure you have installed:
+         - ESP32 Board Package (Espressif) in Boards Manager
+         - ESP32Servo library in Library Manager
+  5.3. Edit these 4 lines at the top of the sketch:
+         const char* ssid     = "YOUR_WIFI_SSID";
+         const char* password = "YOUR_WIFI_PASSWORD";
+         const char* hfHost   = "YOUR-USERNAME-YOUR-SPACE.hf.space"; // No https://
+         const char* camIdUrl = "front_door"; // Use %20 instead of spaces
+  5.4. Hardware wiring:
+         - Connect the Servo signal pin to GPIO 15.
+         - Select board: "AI Thinker ESP32-CAM" and upload.
+  5.5. Open Serial Monitor (115200 baud) to verify Wi-Fi & server connection.
+
+
+6. STEP 4 — (OPTIONAL) TEST WITH LAPTOP WEBCAM
+--------------------------------------------------------------------------------
+If you want to test the cloud server before wiring the ESP32-CAM:
+  6.1. Install required Python libraries:
+         pip install opencv-python requests
+  6.2. Open (laptop-client/laptop_code.py) and update:
+         HF_HOST   = "https://YOUR-USERNAME-YOUR-SPACE.hf.space"
+         CAMERA_ID = "laptop_cam"
+  6.3. Run the script:
+         python laptop-client/laptop_code.py
+
+
+7. STEP 5 — WEB DASHBOARD (TWO OPTIONS)
+--------------------------------------------------------------------------------
+  OPTION A — Ready-to-Use Hosted Dashboard (Fastest):
+    Open: https://espcam-dashboard.vercel.app/
+    - Switch language anytime between EN and عربي from the top bar.
+    - Enter your Hugging Face Space URL & Camera ID, then click Connect.
+
+  OPTION B — Self-Host / Customize the Code:
+    All dashboard files are located inside the (dashboard/) folder:
+    - Open (dashboard/index.html) directly in any browser, OR
+    - Deploy the (dashboard/) folder to Vercel, Netlify, or GitHub Pages.
+
+
+8. STEP 6 — HOW TO USE THE SYSTEM
+--------------------------------------------------------------------------------
+  8.1. Connect: Enter your Space URL + Camera ID in the dashboard and click
+       "Connect & Sync Camera".
+  8.2. Start AI: Click "Start (Go)" so the camera begins uploading frames.
+  8.3. Register a Face:
+       - Type the person's name under "Register New Face".
+       - Click "Capture & Register Face" and look at the camera for a few seconds.
+  8.4. Unlock Door: Once registered, standing in front of the camera draws a
+       green box and sends "open_door" to open the Servo automatically.
+  8.5. Live Debug View: Click "Refresh Frame" in the dashboard or open:
+       https://YOUR-USERNAME-YOUR-SPACE.hf.space/debug
+  8.6. Pause AI: Click "Pause (Stop)" when you want the camera in standby.
+
+
+9. TROUBLESHOOTING & SECURITY NOTES
+--------------------------------------------------------------------------------
+  - Camera not sending frames? Make sure you clicked "Start (Go)" in Dashboard.
+  - Hugging Face Space sleeping? Open your Space URL in a browser to wake it up.
+  - Security: (.gitignore) already blocks firebase-adminsdk.json, and all Wi-Fi
+    credentials in this repository use safe placeholders.
+
+
+################################################################################
+#                   PART 2 : الدليل الكامل باللغة العربية                      #
+################################################################################
+
+1. نظرة عامة على المشروع وآلية العمل
 --------------------------------------------------------------------------------
 هذا المشروع عبارة عن نظام قفل باب ذكي بالتعرف على الوجوه يعمل بالكامل على السحابة
-(Cloud AI) بدون الحاجة لتشغيل جهاز كمبيوتر محلي لمعالجة الصور:
-1. كاميرا ESP32-CAM تلتقط الصور وترسلها عبر الإنترنت (HTTPS) إلى سيرفر Hugging Face.
-2. السيرفر السحابي (FastAPI + face_recognition) يحلل الصورة ويقارنها بالوجوه
-   المحفوظة في قاعدة بيانات Firebase Firestore.
-3. لو الوجه معروف ومسجل، السيرفر يرد بأمر "open_door" والـ ESP32 يفتح السيرفو.
-4. يمكنك التحكم الكامل في الكاميرا (تشغيل/إيقاف، تسجيل وجوه، حذف وجوه، معاينة
-   الصور المعالجة) من خلال لوحة التحكم (Dashboard) باللغة العربية أو الإنجليزية.
+(Cloud AI) دون الحاجة لتشغيل جهاز كمبيوتر محلي لمعالجة الصور:
 
-================================================================================
-هيكل ملفات المشروع (Folder Structure)
-================================================================================
-esp32cam-cloud-ai-face/
-  |-- server/                   : ملفات السيرفر السحابي للرفع على Hugging Face
-  |     |-- app.py
-  |     |-- Dockerfile
-  |     |-- requirements.txt
-  |     |-- firebase-adminsdk.example.json
-  |
-  |-- esp32cam/                 : كود الأردوينو لـ ESP32-CAM
-  |     |-- esp32cam_connect_to_ai_server/esp32cam_connect_to_ai_server.ino
-  |
-  |-- laptop-client/            : كود اختياري لتجربة السيرفر بكاميرا اللاب توب
-  |     |-- laptop_code.py
-  |
-  |-- dashboard/                : كود لوحة التحكم (عربي / إنجليزي) لو حابب ترفعه بنفسك
-  |     |-- index.html
-  |     |-- style.css
-  |     |-- vercel.json
-  |
-  |-- README.md                 : توثيق المشروع لـ GitHub
-  |-- SETUP_GUIDE.txt           : هذا الملف
+  [ESP32-CAM / اللاب توب] ──(إرسال الصورة HTTPS)──> [سيرفر Hugging Face]
+                                                            │
+                                                  (الوجوه وأوامر التشغيل)
+                                                            ▼
+  [لوحة التحكم Dashboard] <────(REST API)───────────> [Firebase Firestore]
 
-================================================================================
-أولاً: تجهيز قاعدة البيانات (Firebase Firestore)
-================================================================================
-1. ادخل على https://console.firebase.google.com واعمل مشروع جديد (New Project).
-2. من القائمة الجانبية اختر Build -> Firestore Database واضغط Create Database.
-3. من علامة الترس (Project Settings) اختر تبويب Service Accounts.
-4. اضغط على زر "Generate new private key" لتحميل ملف JSON.
-5. أعد تسمية الملف المحمّل ليصبح اسمه بالضبط:
-      firebase-adminsdk.json
-   (تحذير أمني: لا ترفع هذا الملف أبداً على GitHub العام!).
+  - عند التعرف على وجه مسجل، يرد السيرفر بأمر "open_door" فيفتح الـ ESP32 السيرفو.
+  - يدعم النظام أكثر من كاميرا، ولكل كاميرا قاعدة بيانات وجوه مستقلة حسب الـ Camera ID.
 
-================================================================================
-ثانياً: رفع السيرفر السحابي على Hugging Face Spaces
-================================================================================
-1. افتح https://huggingface.co/spaces واضغط "Create new Space".
-2. اكتب اسماً للـ Space، واختر:
-      - Space SDK : Docker
-      - Template  : Blank
-      - Visibility: Public (حتى تتمكن الكاميرا والداشبورد من الاتصال به بسهولة)
-3. بعد إنشاء الـ Space، ارفع بداخله الملفات التالية من مجلد (server/):
-      - app.py
-      - Dockerfile
-      - requirements.txt
-      - وملف firebase-adminsdk.json الخاص بك
-4. انتظر حتى ينتهي بناء الـ Docker (أول مرة تستغرق 3 إلى 5 دقائق) وتتحول الحالة إلى Running.
-5. رابط السيرفر المباشر الخاص بك سيكون بالشكل التالي:
-      https://USERNAME-SPACENAME.hf.space
-   (مثال: https://hussein2010-esp-cam-ai-face.hf.space)
 
-================================================================================
-ثالثاً: رفع الكود على ESP32-CAM (Arduino IDE)
-================================================================================
-1. افتح الملف:
-      esp32cam/esp32cam_connect_to_ai_server/esp32cam_connect_to_ai_server.ino
-2. تأكد من تثبيت:
-      - حزمة لوحات ESP32 في Arduino IDE
-      - مكتبة ESP32Servo من Library Manager
-3. عدّل المتغيرات التالية في أعلى الكود:
-      const char* ssid     = "اسم_الواي_فاي";
-      const char* password = "باسورد_الواي_فاي";
-      const char* hfHost   = "USERNAME-SPACENAME.hf.space";  // بدون https://
-      const char* camIdUrl = "front_door";                   // معرف الكاميرا (لو فيه مسافة اكتب %20)
-4. التوصيل:
-      - سلك إشارة السيرفو (Servo Signal) على بن GPIO 15.
-      - اختر اللوحة AI Thinker ESP32-CAM وارفع الكود.
-5. افتح Serial Monitor على سرعة 115200 للتأكد من اتصال الـ Wi-Fi ونجاح الاتصال بالسيرفر.
+2. هيكل ملفات المشروع
+--------------------------------------------------------------------------------
+  esp32cam-cloud-ai-face/
+    ├── server/                   <- ملفات السيرفر السحابي للرفع على Hugging Face
+    │     ├── app.py
+    │     ├── Dockerfile
+    │     ├── requirements.txt
+    │     └── firebase-adminsdk.example.json
+    │
+    ├── esp32cam/                 <- كود الأردوينو لكاميرا ESP32-CAM
+    │     └── esp32cam_connect_to_ai_server/
+    │           └── esp32cam_connect_to_ai_server.ino
+    │
+    ├── laptop-client/            <- كود اختياري للتجربة بكاميرا اللاب توب
+    │     └── laptop_code.py
+    │
+    ├── dashboard/                <- كود لوحة التحكم (إنجليزي / عربي)
+    │     ├── index.html
+    │     ├── style.css
+    │     └── vercel.json
+    │
+    ├── README.md                 <- توثيق المشروع لـ GitHub
+    └── SETUP_GUIDE.txt           <- هذا الملف
 
-================================================================================
-رابعاً (اختياري): تجربة النظام بكاميرا اللاب توب بدون ESP32
-================================================================================
-لو حابب تجرب السيرفر السحابي فوراً بكاميرا اللاب توب:
-1. ثبّت المكتبات المطلوبة:
-      pip install opencv-python requests
-2. افتح الملف laptop-client/laptop_code.py وعدّل رابط السيرفر:
-      HF_HOST = "https://USERNAME-SPACENAME.hf.space"
-      CAMERA_ID = "laptop_cam"
-3. شغّل الكود:
-      python laptop-client/laptop_code.py
 
-================================================================================
-خامساً: تشغيل لوحة التحكم (Dashboard) — لديك خياران!
-================================================================================
-الخيار الأول (الأسرع — جاهز ومرفوع أونلاين):
-   ادخل مباشرة على الرابط المرفوع على Vercel:
-      https://espcam-dashboard.vercel.app/
-   - تقدر تبدّل اللغة بين (EN / عربي) من أعلى الصفحة.
-   - اكتب رابط سيرفر Hugging Face الخاص بك ومعرف الكاميرا (Camera ID) واضغط Connect.
+3. الخطوة الأولى — إعداد قاعدة البيانات (Firebase Firestore)
+--------------------------------------------------------------------------------
+  3.1. ادخل على https://console.firebase.google.com/ وأنشئ مشروعاً جديداً.
+  3.2. من القائمة الجانبية اختر: Build -> Firestore Database -> Create Database.
+  3.3. افتح إعدادات المشروع (Project Settings) ثم تبويب Service Accounts.
+  3.4. اضغط "Generate new private key" لتحميل ملف المفتاح بصيغة JSON.
+  3.5. أعد تسمية الملف المحمّل ليصبح اسمه بالضبط:
+         firebase-adminsdk.json
+       (تنبيه أمني هام: لا ترفع هذا الملف أبداً على حساب GitHub عام!).
 
-الخيار الثاني (استضافة ذاتية أو تعديل الكود براحتك):
-   كود الداشبورد بالكامل موجود داخل مجلد (dashboard/):
-      - يمكنك فتح dashboard/index.html مباشرة في المتصفح،
-      - أو رفع مجلد dashboard/ على Vercel أو Netlify أو GitHub Pages بحسابك الخاص.
 
-================================================================================
-سادساً: طريقة استخدام النظام بعد التشغيل
-================================================================================
-1. من لوحة التحكم اضغط "اتصال ومزامنة الكاميرا" (Connect & Sync Camera).
-2. اضغط زر "تشغيل (Go)" ليبدأ الـ ESP32-CAM (أو كاميرا اللاب) في إرسال الصور للسيرفر.
-3. لتسجيل وجه شخص جديد:
-      - اكتب اسم الشخص في خانة "تسجيل وجه جديد".
-      - اضغط "بدء التقاط الوجه وتسجيله" وقف أمام الكاميرا لثوانٍ حتى تظهر رسالة النجاح.
-4. بمجرد التسجيل، أي مرة يقف فيها الشخص أمام الكاميرا سيظهر مربع أخضر حول وجهه
-   ويرسل السيرفر أمر open_door لفتح السيرفو تلقائياً.
-5. يمكنك رؤية آخر صورة تمت معالجتها بالمربعات من قسم "معاينة البث المباشر" في
-   الداشبورد، أو بزيارة الرابط:
-      https://USERNAME-SPACENAME.hf.space/debug
-6. لإيقاف إرسال الصور مؤقتاً وتقليل الاستهلاك، اضغط زر "إيقاف (Stop)".
+4. الخطوة الثانية — رفع السيرفر السحابي على Hugging Face Spaces
+--------------------------------------------------------------------------------
+  4.1. افتح https://huggingface.co/spaces واضغط "Create new Space".
+  4.2. اضبط الإعدادات كالتالي:
+         - Space SDK  : Docker
+         - Template   : Blank
+         - Visibility : Public (حتى تتمكن الكاميرا والداشبورد من الاتصال به)
+  4.3. ارفع الملفات التالية من مجلد (server/) داخل الـ Space:
+         - app.py
+         - Dockerfile
+         - requirements.txt
+         - وملف firebase-adminsdk.json الخاص بك
+  4.4. انتظر من 3 إلى 5 دقائق حتى يكتمل بناء الـ Docker.
+  4.5. بمجرد تحول الحالة إلى Running، انسخ رابط الـ Space الخاص بك:
+         https://YOUR-USERNAME-YOUR-SPACE.hf.space
 
-================================================================================
-ملاحظة هامة قبل الرفع على GitHub
-================================================================================
-- تم تجهيز ملف (.gitignore) بحيث يمنع رفع ملف firebase-adminsdk.json أو الملفات المؤقتة.
-- تم استبدال بيانات الواي فاي ورابط السيرفر داخل مجلد المشروع المجمّع بقيم افتراضية
-  (Placeholders) ليكون جاهزاً تماماً للرفع على GitHub بأمان.
-================================================================================
+
+5. الخطوة الثالثة — رفع الكود على ESP32-CAM
+--------------------------------------------------------------------------------
+  5.1. افتح برنامج Arduino IDE وافتح الملف:
+         esp32cam/esp32cam_connect_to_ai_server/esp32cam_connect_to_ai_server.ino
+  5.2. تأكد من تثبيت:
+         - حزمة لوحات ESP32 من Boards Manager
+         - مكتبة ESP32Servo من Library Manager
+  5.3. عدّل هذه الأسطر الأربعة في بداية الكود:
+         const char* ssid     = "اسم_الواي_فاي";
+         const char* password = "باسورد_الواي_فاي";
+         const char* hfHost   = "YOUR-USERNAME-YOUR-SPACE.hf.space"; // بدون https://
+         const char* camIdUrl = "front_door"; // استخدم %20 بدلاً من المسافة
+  5.4. التوصيل والرفع:
+         - وصّل سلك إشارة السيرفو على بن GPIO 15.
+         - اختر اللوحة "AI Thinker ESP32-CAM" وارفع الكود.
+  5.5. افتح Serial Monitor على سرعة 115200 للتأكد من الاتصال بالواي فاي والسيرفر.
+
+
+6. الخطوة الرابعة — (اختياري) تجربة النظام بكاميرا اللاب توب
+--------------------------------------------------------------------------------
+لو أردت تجربة السيرفر السحابي فوراً قبل توصيل الـ ESP32-CAM:
+  6.1. ثبّت المكتبات المطلوبة:
+         pip install opencv-python requests
+  6.2. افتح الملف (laptop-client/laptop_code.py) وعدّل الرابط:
+         HF_HOST   = "https://YOUR-USERNAME-YOUR-SPACE.hf.space"
+         CAMERA_ID = "laptop_cam"
+  6.3. شغّل السكريبت:
+         python laptop-client/laptop_code.py
+
+
+7. الخطوة الخامسة — تشغيل لوحة التحكم (خياران)
+--------------------------------------------------------------------------------
+  الخيار الأول — استخدام الرابط الجاهز على Vercel (الأسرع):
+    افتح الرابط: https://espcam-dashboard.vercel.app/
+    - يمكنك التبديل بين اللغة العربية والإنجليزية من أعلى الصفحة.
+    - أدخل رابط سيرفر Hugging Face ومعرف الكاميرا (Camera ID) واضغط اتصال.
+
+  الخيار الثاني — أخذ الكود وتعديله أو رفعه بنفسك:
+    كود الداشبورد بالكامل موجود داخل مجلد (dashboard/):
+    - يمكنك فتح (dashboard/index.html) مباشرة في المتصفح، أو
+    - رفع مجلد (dashboard/) على Vercel أو Netlify أو GitHub Pages بحسابك.
+
+
+8. الخطوة السادسة — طريقة الاستخدام اليومية
+--------------------------------------------------------------------------------
+  8.1. الاتصال: أدخل رابط السيرفر ومعرف الكاميرا واضغط "اتصال ومزامنة الكاميرا".
+  8.2. التشغيل: اضغط "تشغيل (Go)" لتبدأ الكاميرا في إرسال الصور للتحليل.
+  8.3. تسجيل وجه جديد:
+       - اكتب اسم الشخص في خانة "تسجيل وجه جديد".
+       - اضغط "بدء التقاط الوجه وتسجيله" وقف أمام الكاميرا لثوانٍ حتى يتم الحفظ.
+  8.4. فتح الباب: بعد التسجيل، بمجرد وقوف الشخص أمام الكاميرا يظهر مربع أخضر
+       ويرسل السيرفر أمر open_door لفتح السيرفو تلقائياً.
+  8.5. المعاينة المباشرة: اضغط "تحديث الصورة" داخل الداشبورد أو افتح الرابط:
+       https://YOUR-USERNAME-YOUR-SPACE.hf.space/debug
+  8.6. الإيقاف المؤقت: اضغط "إيقاف (Stop)" لوضع الكاميرا في حالة الاستعداد.
+
+
+9. حل المشاكل الشائعة وملاحظات الأمان
+--------------------------------------------------------------------------------
+  - الكاميرا لا ترسل صوراً؟ تأكد من الضغط على زر "تشغيل (Go)" من لوحة التحكم.
+  - السيرفر لا يستجيب؟ افتح رابط Hugging Face Space في المتصفح للتأكد أنه ليس نائماً.
+  - الأمان: ملف (.gitignore) يمنع رفع firebase-adminsdk.json تلقائياً، وتم وضع
+    بيانات افتراضية آمنة داخل ملفات الكود الجاهزة للرفع على GitHub.
+
++==============================================================================+
