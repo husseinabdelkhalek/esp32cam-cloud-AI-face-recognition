@@ -1,0 +1,20 @@
+# Sensitive credentials (NEVER commit real keys)
+firebase-adminsdk.json
+server/firebase-adminsdk.json
+*.env
+.env
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Temporary debug frames
+debug_*.jpg
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

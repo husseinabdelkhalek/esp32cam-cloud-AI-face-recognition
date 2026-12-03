@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32-CAM Cloud AI Dashboard</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header>
+        <div class="nav-container">
+            <a href="#" class="logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-eye"></i>
+                </div>
+                <div class="logo-text">
+                    <span class="logo-title" data-i18n="brandTitle">ESP32-CAM AI Cloud</span>
+                    <span class="logo-sub" data-i18n="brandSub">Hugging Face Face Recognition Console</span>
+                </div>
+            </a>
+
+            <div class="nav-actions">
+                <div class="lang-toggle" role="group" aria-label="Language Switcher">
+                    <button id="langEn" class="lang-btn active" onclick="setLanguage('en')">EN</button>
+                    <button id="langAr" class="lang-btn" onclick="setLanguage('ar')">عربي</button>
+                </div>
+
+                <div id="statusBadge" class="status-badge disconnected">
+                    <div class="status-dot"></div>
+                    <span id="statusText" data-i18n="statusDisconnected">Disconnected</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+
+        <!-- Quick Stats Strip -->
+        <section class="stats-bar">
+            <div class="stat-card">
+                <div class="stat-icon cyan">
+                    <i class="fa-solid fa-video"></i>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-label" data-i18n="statCamera">Active Camera ID</span>
+                    <span class="stat-value" id="statCameraValue">—</span>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon emerald">
+                    <i class="fa-solid fa-bolt"></i>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-label" data-i18n="statMode">AI Recognition Mode</span>
+                    <span class="stat-value" id="statModeValue">—</span>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon indigo">
+                    <i class="fa-solid fa-users"></i>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-label" data-i18n="statFaces">Registered Faces</span>
+                    <span class="stat-value" id="statFacesValue">0</span>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid-layout">
+
+            <!-- 1. Server Connection -->
+            <section class="glass-card">
+                <div class="card-header">
+                    <div class="card-header-left">
+                        <div class="card-icon"><i class="fa-solid fa-cloud"></i></div>
+                        <h2 class="card-title" data-i18n="connTitle">Cloud Server Connection</h2>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="apiUrl" data-i18n="apiUrlLabel">Hugging Face Space URL</label>
+                    <div class="input-container">
+                        <input type="url" id="apiUrl" class="form-input mono" data-i18n-placeholder="apiUrlPlaceholder" placeholder="https://username-space.hf.space">
+                        <i class="fa-solid fa-link input-icon"></i>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="cameraId" data-i18n="camIdLabel">Camera ID</label>
+                    <div class="input-container">
+                        <input type="text" id="cameraId" class="form-input" data-i18n-placeholder="camIdPlaceholder" placeholder="e.g. front_door, test id, laptop_cam">
+                        <i class="fa-solid fa-microchip input-icon"></i>
+                    </div>
+                </div>
+
+                <button id="connectBtn" onclick="loadFaces()" class="btn btn-primary">
+                    <i class="fa-solid fa-plug"></i>
+                    <span data-i18n="connectBtn">Connect & Sync Camera</span>
+                </button>
+            </section>
+
+            <!-- 2. Register New Face -->
+            <section class="glass-card">
+                <div class="card-header">
+                    <div class="card-header-left">
+                        <div class="card-icon"><i class="fa-solid fa-user-plus"></i></div>
+                        <h2 class="card-title" data-i18n="regTitle">Register New Face</h2>
+                    </div>
+                </div>
+
+                <p class="card-desc" data-i18n="regDesc">
+                    Enter the person's name, start capture, and stand in front of the ESP32-CAM while AI mode is running.
+                </p>
+
+                <div class="form-group">
+                    <label class="form-label" for="personName" data-i18n="personNameLabel">Person Name</label>
+                    <div class="input-container">
+                        <input type="text" id="personName" class="form-input" data-i18n-placeholder="personNamePlaceholder" placeholder="e.g. Ahmed Mohamed">
+                        <i class="fa-solid fa-id-badge input-icon"></i>
+                    </div>
+                </div>
+
+                <div id="registrationStatus" class="reg-status-box">
+                    <i class="fa-solid fa-spinner spinner"></i>
+                    <p class="reg-status-title" data-i18n="regWaitingTitle">Look directly at the camera now...</p>
+                    <p class="reg-status-sub" data-i18n="regWaitingSub">Waiting for the next frame from your camera to extract & save the face.</p>
+                    <button onclick="cancelRegistration()" class="btn btn-danger-outline" style="max-width: 180px; margin: 0 auto; padding: 8px 14px;">
+                        <i class="fa-solid fa-xmark"></i>
+                        <span data-i18n="cancelBtn">Cancel</span>
+                    </button>
+                </div>
+
+                <button id="startRegisterBtn" onclick="startRegistration()" class="btn btn-success">
+                    <i class="fa-solid fa-camera"></i>
+                    <span data-i18n="startRegBtn">Capture & Register Face</span>
+                </button>
+            </section>
+
+            <!-- 3. AI Mode Control -->
+            <section class="glass-card">
+                <div class="card-header">
+                    <div class="card-header-left">
+                        <div class="card-icon"><i class="fa-solid fa-sliders"></i></div>
+                        <h2 class="card-title" data-i18n="ctrlTitle">AI Processing Control</h2>
+                    </div>
+                </div>
+
+                <p class="card-desc" data-i18n="ctrlDesc">
+                    Remotely start or pause frame uploads from your ESP32-CAM or laptop camera to the Hugging Face server.
+                </p>
+
+                <div class="btn-row" style="margin-top: auto;">
+                    <button id="btnModeGo" onclick="setCameraMode('go')" class="btn btn-success mode-btn">
+                        <i class="fa-solid fa-play"></i>
+                        <span data-i18n="modeGoBtn">Start (Go)</span>
+                    </button>
+                    <button id="btnModeStop" onclick="setCameraMode('stop')" class="btn btn-danger-outline mode-btn">
+                        <i class="fa-solid fa-stop"></i>
+                        <span data-i18n="modeStopBtn">Pause (Stop)</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 4. Live AI Debug Feed -->
+            <section class="glass-card">
+                <div class="card-header">
+                    <div class="card-header-left">
+                        <div class="card-icon"><i class="fa-solid fa-display"></i></div>
+                        <h2 class="card-title" data-i18n="feedTitle">Live AI Debug Frame</h2>
+                    </div>
+                    <button onclick="openFullDebug()" class="btn btn-ghost" title="Open Server Debug Page">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        <span data-i18n="openAllCams">All Cams</span>
+                    </button>
+                </div>
+
+                <div class="preview-box">
+                    <img id="debugPreviewImg" alt="AI Processed Frame">
+                    <div id="previewPlaceholder" class="preview-placeholder">
+                        <i class="fa-solid fa-image"></i>
+                        <p data-i18n="previewEmpty">Connect to a camera and click Refresh to view the latest AI-annotated frame.</p>
+                    </div>
+                </div>
+
+                <div class="preview-controls">
+                    <label class="toggle-label">
+                        <input type="checkbox" id="autoRefreshToggle" onchange="toggleAutoRefresh()">
+                        <span data-i18n="autoRefresh">Auto-refresh (3s)</span>
+                    </label>
+                    <button onclick="refreshDebugFrame(true)" class="btn btn-ghost">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span data-i18n="refreshBtn">Refresh Frame</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 5. Registered Faces List -->
+            <section class="glass-card full-width-card">
+                <div class="card-header">
+                    <div class="card-header-left">
+                        <div class="card-icon"><i class="fa-solid fa-users-gear"></i></div>
+                        <h2 class="card-title" data-i18n="facesTitle">Authorized Faces</h2>
+                    </div>
+                    <button onclick="loadFaces(false)" class="btn btn-ghost">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span data-i18n="reloadFaces">Reload</span>
+                    </button>
+                </div>
+
+                <div id="facesList" class="faces-grid">
+                    <div class="empty-state">
+                        <i class="fa-solid fa-plug-circle-bolt"></i>
+                        <p data-i18n="emptyNotConnected">Not connected yet. Enter your Hugging Face Space URL and Camera ID above to load authorized faces.</p>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <span data-i18n="footerText">ESP32-CAM Cloud Face Recognition Dashboard • Powered by Hugging Face Spaces & Firebase</span>
+    </footer>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box">
+            <div class="modal-title">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span data-i18n="modalDeleteTitle">Delete Face</span>
+            </div>
+            <p id="deleteModalText" class="modal-text"></p>
+            <div class="modal-actions">
+                <button onclick="closeDeleteModal()" class="btn btn-ghost" style="width: 100%; justify-content: center;">
+                    <span data-i18n="cancelBtn">Cancel</span>
+                </button>
+                <button id="confirmDeleteBtn" onclick="confirmDeleteFace()" class="btn btn-danger-outline">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span data-i18n="confirmDeleteBtn">Delete</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script>
+        const i18n = {
+            en: {
+                pageTitle: "ESP32-CAM Cloud AI Dashboard",
+                brandTitle: "ESP32-CAM AI Cloud",
+                brandSub: "Hugging Face Face Recognition Console",
+                statusConnected: "Connected",
+                statusDisconnected: "Disconnected",
+                statCamera: "Active Camera ID",
+                statMode: "AI Recognition Mode",
+                statFaces: "Registered Faces",
+                modeRunning: "Running (GO)",
+                modeStandby: "Standby (STOP)",
+                connTitle: "Cloud Server Connection",
+                apiUrlLabel: "Hugging Face Space URL",
+                apiUrlPlaceholder: "https://username-space.hf.space",
+                camIdLabel: "Camera ID",
+                camIdPlaceholder: "e.g. front_door, test id, laptop_cam",
+                connectBtn: "Connect & Sync Camera",
+                connectingBtn: "Connecting...",
+                regTitle: "Register New Face",
+                regDesc: "Enter the person's name, start capture, and stand in front of the ESP32-CAM while AI mode is running.",
+                personNameLabel: "Person Name",
+                personNamePlaceholder: "e.g. Ahmed Mohamed",
+                regWaitingTitle: "Look directly at the camera now...",
+                regWaitingSub: "Waiting for the next frame from your camera to extract & save the face.",
+                startRegBtn: "Capture & Register Face",
+                cancelBtn: "Cancel",
+                ctrlTitle: "AI Processing Control",
+                ctrlDesc: "Remotely start or pause frame uploads from your ESP32-CAM or laptop camera to the Hugging Face server.",
+                modeGoBtn: "Start (Go)",
+                modeStopBtn: "Pause (Stop)",
+                feedTitle: "Live AI Debug Frame",
+                openAllCams: "All Cams",
+                previewEmpty: "Connect to a camera and click Refresh to view the latest AI-annotated frame.",
+                previewNoFrame: "No frame received from this camera yet. Start AI mode (Go) to see live frames.",
+                autoRefresh: "Auto-refresh (3s)",
+                refreshBtn: "Refresh Frame",
+                facesTitle: "Authorized Faces",
+                reloadFaces: "Reload",
+                deleteFaceBtn: "Remove",
+                emptyNotConnected: "Not connected yet. Enter your Hugging Face Space URL and Camera ID above to load authorized faces.",
+                emptyNoFaces: "No faces registered for this camera yet. Use 'Register New Face' above to add someone.",
+                emptyError: "Could not reach the server. Verify the Hugging Face URL is correct and the Space is awake.",
+                modalDeleteTitle: "Remove Authorized Face",
+                modalDeleteBody: (name) => `Are you sure you want to permanently remove "${name}" from this camera's authorized list?`,
+                confirmDeleteBtn: "Delete",
+                footerText: "ESP32-CAM Cloud Face Recognition Dashboard • Powered by Hugging Face Spaces & Firebase",
+                toastMissingFields: "Please enter both the Hugging Face Space URL and Camera ID first.",
+                toastConnected: "Connected to server and synced faces successfully!",
+                toastConnError: "Connection failed. Check the Space URL and make sure the server is running.",
+                toastNeedConnect: "Please connect to the server first.",
+                toastEnterName: "Please enter the person's name first.",
+                toastRegStarted: (name) => `Capture started! Stand in front of the camera to register "${name}".`,
+                toastRegError: "Failed to send registration command to the server.",
+                toastRegSuccess: (name) => `Face "${name}" captured and registered successfully!`,
+                toastRegCancelled: "Registration polling cancelled.",
+                toastDeleting: (name) => `Removing "${name}"...`,
+                toastDeleted: (name) => `Removed "${name}" successfully.`,
+                toastDeleteError: "Failed to delete face from server.",
+                toastModeGo: "AI mode set to GO. Camera will now send frames for recognition.",
+                toastModeStop: "AI mode set to STOP. Camera is now in standby.",
+                toastModeError: "Failed to update camera mode."
+            },
+            ar: {
+                pageTitle: "لوحة تحكم الكاميرا الذكية السحابية",
+                brandTitle: "الكاميرا الذكية AI السحابية",
+                brandSub: "لوحة تحكم التعرف على الوجوه عبر Hugging Face",
+                statusConnected: "متصل بالسيرفر",
+                statusDisconnected: "غير متصل",
+                statCamera: "معرف الكاميرا النشط",
+                statMode: "حالة الذكاء الاصطناعي",
+                statFaces: "عدد الوجوه المسجلة",
+                modeRunning: "يعمل (GO)",
+                modeStandby: "متوقف مؤقتاً (STOP)",
+                connTitle: "إعدادات الاتصال بالسيرفر السحابي",
+                apiUrlLabel: "رابط خادم Hugging Face Space",
+                apiUrlPlaceholder: "https://username-space.hf.space",
+                camIdLabel: "معرف الكاميرا (Camera ID)",
+                camIdPlaceholder: "مثال: front_door أو test id أو laptop_cam",
+                connectBtn: "اتصال ومزامنة الكاميرا",
+                connectingBtn: "جاري الاتصال...",
+                regTitle: "تسجيل وجه جديد",
+                regDesc: "اكتب اسم الشخص واضغط بدء التسجيل ثم قف أمام الكاميرا أثناء تفعيل وضع التشغيل (Go).",
+                personNameLabel: "اسم الشخص",
+                personNamePlaceholder: "مثال: أحمد محمد",
+                regWaitingTitle: "قف أمام الكاميرا بوضوح الآن...",
+                regWaitingSub: "السيرفر في انتظار الصورة القادمة من الكاميرا لاستخراج الوجه وحفظه.",
+                startRegBtn: "بدء التقاط الوجه وتسجيله",
+                cancelBtn: "إلغاء",
+                ctrlTitle: "التحكم في معالجة الذكاء الاصطناعي",
+                ctrlDesc: "تشغيل أو إيقاف إرسال الصور عن بُعد من كاميرا الـ ESP32-CAM أو اللاب توب إلى سيرفر Hugging Face.",
+                modeGoBtn: "تشغيل (Go)",
+                modeStopBtn: "إيقاف (Stop)",
+                feedTitle: "معاينة البث والتحليل المباشر",
+                openAllCams: "كل الكاميرات",
+                previewEmpty: "اتصل بالكاميرا واضغط تحديث لعرض آخر صورة تمت معالجتها بالمربعات.",
+                previewNoFrame: "لم تصل أي صورة من هذه الكاميرا بعد. قم بتشغيل وضع (Go) لرؤية البث.",
+                autoRefresh: "تحديث تلقائي (كل 3 ثوانٍ)",
+                refreshBtn: "تحديث الصورة",
+                facesTitle: "الوجوه المصرح لها",
+                reloadFaces: "تحديث القائمة",
+                deleteFaceBtn: "حذف",
+                emptyNotConnected: "غير متصل حالياً. أدخل رابط خادم Hugging Face ومعرف الكاميرا بالأعلى لجلب الوجوه.",
+                emptyNoFaces: "لا توجد وجوه مسجلة لهذه الكاميرا بعد. يمكنك تسجيل أول وجه من الأعلى.",
+                emptyError: "تعذر الاتصال بالخادم. تأكد من صحة رابط Hugging Face وأن السيرفر يعمل.",
+                modalDeleteTitle: "حذف وجه مصرح له",
+                modalDeleteBody: (name) => `هل أنت متأكد من حذف "${name}" نهائياً من قائمة الوجوه المصرح لها لهذه الكاميرا؟`,
+                confirmDeleteBtn: "تأكيد الحذف",
+                footerText: "لوحة تحكم ESP32-CAM السحابية • تعمل بواسطة Hugging Face Spaces و Firebase",
+                toastMissingFields: "يرجى إدخال رابط سيرفر Hugging Face ومعرف الكاميرا أولاً.",
+                toastConnected: "تم الاتصال بالسيرفر ومزامنة البيانات بنجاح!",
+                toastConnError: "فشل الاتصال بالسيرفر. تأكد من صحة الرابط وأن الـ Space يعمل.",
+                toastNeedConnect: "يرجى الاتصال بالسيرفر أولاً.",
+                toastEnterName: "يرجى كتابة اسم الشخص أولاً.",
+                toastRegStarted: (name) => `تم بدء التسجيل! قف أمام الكاميرا لتسجيل "${name}".`,
+                toastRegError: "حدث خطأ أثناء إرسال أمر التسجيل للسيرفر.",
+                toastRegSuccess: (name) => `تم التقاط وتسجيل الوجه "${name}" بنجاح!`,
+                toastRegCancelled: "تم إلغاء انتظار التسجيل.",
+                toastDeleting: (name) => `جاري حذف "${name}"...`,
+                toastDeleted: (name) => `تم حذف "${name}" بنجاح.`,
+                toastDeleteError: "حدث خطأ أثناء محاولة حذف الوجه.",
+                toastModeGo: "تم التفعيل (Go). ستبدأ الكاميرا في إرسال الصور للتعرف عليها.",
+                toastModeStop: "تم الإيقاف (Stop). الكاميرا الآن في وضع الاستعداد.",
+                toastModeError: "فشل تغيير حالة الكاميرا."
+            }
+        };
+
+        let currentLang = localStorage.getItem('dashboard_lang') || 'en';
+        let isConnected = false;
+        let currentMode = null;
+        let currentFaces = [];
+        let pollingInterval = null;
+        let previewInterval = null;
+        let pendingDeleteName = null;
+
+        const getUrl = () => document.getElementById('apiUrl').value.trim().replace(/\/$/, "");
+        const getCam = () => document.getElementById('cameraId').value.trim();
+        const t = (key) => i18n[currentLang][key];
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            localStorage.setItem('dashboard_lang', lang);
+
+            document.documentElement.lang = lang;
+            document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+            document.title = t('pageTitle');
+
+            document.getElementById('langEn').classList.toggle('active', lang === 'en');
+            document.getElementById('langAr').classList.toggle('active', lang === 'ar');
+
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (typeof i18n[lang][key] === 'string') {
+                    el.textContent = i18n[lang][key];
+                }
+            });
+
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (typeof i18n[lang][key] === 'string') {
+                    el.placeholder = i18n[lang][key];
+                }
+            });
+
+            // Re-render dynamic labels
+            updateConnectionBadge(isConnected);
+            updateModeUI(currentMode);
+            if (isConnected) {
+                renderFaces(currentFaces);
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+
+            let icon = 'fa-circle-info';
+            if (type === 'success') icon = 'fa-circle-check';
+            if (type === 'error') icon = 'fa-circle-exclamation';
+
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => toast.classList.add('show'));
+
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3800);
+        }
+
+        function updateConnectionBadge(connected) {
+            isConnected = connected;
+            const badge = document.getElementById('statusBadge');
+            const text = document.getElementById('statusText');
+            if (connected) {
+                badge.className = 'status-badge connected';
+                text.textContent = t('statusConnected');
+            } else {
+                badge.className = 'status-badge disconnected';
+                text.textContent = t('statusDisconnected');
+            }
+        }
+
+        function updateModeUI(mode) {
+            currentMode = mode;
+            const modeEl = document.getElementById('statModeValue');
+            const goBtn = document.getElementById('btnModeGo');
+            const stopBtn = document.getElementById('btnModeStop');
+
+            goBtn.classList.remove('active-mode');
+            stopBtn.classList.remove('active-mode');
+
+            if (mode === 'go') {
+                modeEl.textContent = t('modeRunning');
+                modeEl.style.color = '#34d399';
+                goBtn.classList.add('active-mode');
+            } else if (mode === 'stop') {
+                modeEl.textContent = t('modeStandby');
+                modeEl.style.color = '#f87171';
+                stopBtn.classList.add('active-mode');
+            } else {
+                modeEl.textContent = '—';
+                modeEl.style.color = 'var(--text-primary)';
+            }
+        }
+
+        function renderFaces(faces) {
+            currentFaces = faces || [];
+            document.getElementById('statFacesValue').textContent = currentFaces.length;
+            const list = document.getElementById('facesList');
+
+            if (currentFaces.length > 0) {
+                list.innerHTML = currentFaces.map(name => {
+                    const safeName = escapeHtml(name);
+                    const initial = escapeHtml(name.trim().charAt(0).toUpperCase() || '?');
+                    return `
+                        <div class="face-card">
+                            <div class="face-avatar">${initial}</div>
+                            <div class="face-name">${safeName}</div>
+                            <button class="btn-delete-face" data-face="${safeName}" onclick="openDeleteModal(this.dataset.face)">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>${escapeHtml(t('deleteFaceBtn'))}</span>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                list.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fa-solid fa-face-smile"></i>
+                        <p>${escapeHtml(t('emptyNoFaces'))}</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function loadFaces(silent = false) {
+            const url = getUrl();
+            const camera = getCam();
+            const connectBtn = document.getElementById('connectBtn');
+
+            if (!url || !camera) {
+                if (!silent) showToast(t('toastMissingFields'), 'error');
+                return;
+            }
+
+            localStorage.setItem('api_url', url);
+            localStorage.setItem('camera_id', camera);
+            document.getElementById('statCameraValue').textContent = camera;
+
+            connectBtn.disabled = true;
+            connectBtn.innerHTML = `<i class="fa-solid fa-spinner spinner"></i> <span>${escapeHtml(t('connectingBtn'))}</span>`;
+
+            try {
+                const encodedCam = encodeURIComponent(camera);
+                const [facesRes, modeRes] = await Promise.all([
+                    fetch(`${url}/faces/${encodedCam}`),
+                    fetch(`${url}/get_camera_mode/${encodedCam}`).catch(() => null)
+                ]);
+
+                if (!facesRes.ok) throw new Error('Failed to fetch faces');
+                const data = await facesRes.json();
+
+                renderFaces(data.faces || []);
+
+                if (modeRes && modeRes.ok) {
+                    const modeData = await modeRes.json();
+                    updateModeUI(modeData.mode || 'stop');
+                }
+
+                updateConnectionBadge(true);
+                if (!silent) showToast(t('toastConnected'), 'success');
+                refreshDebugFrame(false);
+            } catch (err) {
+                console.error(err);
+                updateConnectionBadge(false);
+                updateModeUI(null);
+                if (!silent) showToast(t('toastConnError'), 'error');
+                document.getElementById('facesList').innerHTML = `
+                    <div class="empty-state">
+                        <i class="fa-solid fa-circle-exclamation" style="color: var(--danger);"></i>
+                        <p>${escapeHtml(t('emptyError'))}</p>
+                    </div>
+                `;
+            } finally {
+                connectBtn.disabled = false;
+                connectBtn.innerHTML = `<i class="fa-solid fa-plug"></i> <span data-i18n="connectBtn">${escapeHtml(t('connectBtn'))}</span>`;
+            }
+        }
+
+        async function startRegistration() {
+            const name = document.getElementById('personName').value.trim();
+            const btn = document.getElementById('startRegisterBtn');
+            const statusDiv = document.getElementById('registrationStatus');
+
+            if (!getUrl() || !getCam()) {
+                showToast(t('toastNeedConnect'), 'error');
+                return;
+            }
+            if (!name) {
+                showToast(t('toastEnterName'), 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("name", name);
+
+            try {
+                const res = await fetch(`${getUrl()}/start_registration/${encodeURIComponent(getCam())}`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!res.ok) throw new Error('Registration start failed');
+
+                showToast(t('toastRegStarted')(name), 'info');
+                btn.style.display = 'none';
+                statusDiv.style.display = 'block';
+                document.getElementById('personName').disabled = true;
+
+                clearInterval(pollingInterval);
+                pollingInterval = setInterval(() => checkRegistration(name), 2000);
+            } catch (err) {
+                console.error(err);
+                showToast(t('toastRegError'), 'error');
+            }
+        }
+
+        async function checkRegistration(name) {
+            try {
+                const res = await fetch(`${getUrl()}/check_registration/${encodeURIComponent(getCam())}`);
+                const data = await res.json();
+
+                if (data.status === "done") {
+                    resetRegistrationUI();
+                    showToast(t('toastRegSuccess')(name), 'success');
+                    loadFaces(true);
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function cancelRegistration() {
+            resetRegistrationUI();
+            showToast(t('toastRegCancelled'), 'info');
+        }
+
+        function resetRegistrationUI() {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+            document.getElementById('startRegisterBtn').style.display = 'inline-flex';
+            document.getElementById('registrationStatus').style.display = 'none';
+            document.getElementById('personName').value = '';
+            document.getElementById('personName').disabled = false;
+        }
+
+        function openDeleteModal(name) {
+            pendingDeleteName = name;
+            document.getElementById('deleteModalText').textContent = t('modalDeleteBody')(name);
+            document.getElementById('deleteModal').classList.add('open');
+        }
+
+        function closeDeleteModal() {
+            pendingDeleteName = null;
+            document.getElementById('deleteModal').classList.remove('open');
+        }
+
+        async function confirmDeleteFace() {
+            const name = pendingDeleteName;
+            if (!name) return;
+            closeDeleteModal();
+
+            showToast(t('toastDeleting')(name), 'info');
+
+            try {
+                const res = await fetch(
+                    `${getUrl()}/delete_face/${encodeURIComponent(getCam())}/${encodeURIComponent(name)}`,
+                    { method: 'DELETE' }
+                );
+                if (!res.ok) throw new Error('Delete failed');
+
+                showToast(t('toastDeleted')(name), 'success');
+                loadFaces(true);
+            } catch (err) {
+                console.error(err);
+                showToast(t('toastDeleteError'), 'error');
+            }
+        }
+
+        async function setCameraMode(mode) {
+            if (!getUrl() || !getCam()) {
+                showToast(t('toastNeedConnect'), 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("mode", mode);
+
+            try {
+                const res = await fetch(`${getUrl()}/set_camera_mode/${encodeURIComponent(getCam())}`, {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!res.ok) throw new Error('Mode switch failed');
+
+                updateModeUI(mode);
+                if (mode === 'go') {
+                    showToast(t('toastModeGo'), 'success');
+                } else {
+                    showToast(t('toastModeStop'), 'info');
+                }
+            } catch (err) {
+                console.error(err);
+                showToast(t('toastModeError'), 'error');
+            }
+        }
+
+        function refreshDebugFrame(notifyIfMissing = false) {
+            const url = getUrl();
+            const cam = getCam();
+            if (!url || !cam) {
+                if (notifyIfMissing) showToast(t('toastNeedConnect'), 'error');
+                return;
+            }
+
+            const img = document.getElementById('debugPreviewImg');
+            const placeholder = document.getElementById('previewPlaceholder');
+            const targetSrc = `${url}/debug/${encodeURIComponent(cam)}?t=${Date.now()}`;
+
+            const probe = new Image();
+            probe.onload = () => {
+                img.src = targetSrc;
+                img.style.display = 'block';
+                placeholder.style.display = 'none';
+            };
+            probe.onerror = () => {
+                img.style.display = 'none';
+                placeholder.style.display = 'block';
+                placeholder.querySelector('p').textContent = t('previewNoFrame');
+            };
+            probe.src = targetSrc;
+        }
+
+        function toggleAutoRefresh() {
+            const checked = document.getElementById('autoRefreshToggle').checked;
+            clearInterval(previewInterval);
+            previewInterval = null;
+            if (checked) {
+                refreshDebugFrame(false);
+                previewInterval = setInterval(() => refreshDebugFrame(false), 3000);
+            }
+        }
+
+        function openFullDebug() {
+            const url = getUrl();
+            if (!url) {
+                showToast(t('toastMissingFields'), 'error');
+                return;
+            }
+            window.open(`${url}/debug`, '_blank', 'noopener,noreferrer');
+        }
+
+        // Close modal on backdrop click or Escape
+        document.getElementById('deleteModal').addEventListener('click', (e) => {
+            if (e.target.id === 'deleteModal') closeDeleteModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeDeleteModal();
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setLanguage(currentLang);
+
+            const savedUrl = localStorage.getItem('api_url');
+            const savedCam = localStorage.getItem('camera_id');
+            if (savedUrl) document.getElementById('apiUrl').value = savedUrl;
+            if (savedCam) {
+                document.getElementById('cameraId').value = savedCam;
+                document.getElementById('statCameraValue').textContent = savedCam;
+            }
+
+            if (savedUrl && savedCam) {
+                loadFaces(true);
+            }
+        });
+    </script>
+</body>
+</html>
